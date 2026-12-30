@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAYNAV — Every rider. One map. Everyone home.</title>
+  <style>
+    :root {
+      --bg: #040914;
+      --panel: rgba(10, 20, 38, 0.78);
+      --card: rgba(14, 27, 50, 0.72);
+      --border: rgba(255, 255, 255, 0.1);
+      --cyan: #00e5ff;
+      --cyan-glow: rgba(0, 229, 255, 0.45);
+      --amber: #ffaa00;
+      --red: #ff3355;
+      --red-glow: rgba(255, 51, 85, 0.5);
+      --green: #10b981;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: radial-gradient(circle at 80% 10%, rgba(0, 229, 255, 0.12), transparent 40%),
+                  radial-gradient(circle at 15% 85%, rgba(255, 170, 0, 0.08), transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #bg-3d {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .text-cyan { color: var(--cyan); text-shadow: 0 0 18px var(--cyan-glow); }
+    .text-amber { color: var(--amber); }
+    .text-red { color: var(--red); text-shadow: 0 0 16px var(--red-glow); }
+    .text-green { color: var(--green); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 265px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: rgba(6, 13, 26, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-right: 1px solid var(--border);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .brand-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 14px var(--cyan), 0 0 28px var(--cyan);
+      animation: pulse 2s infinite;
+    }
+
+    .nav-menu { display: flex; flex-direction: column; gap: 8px; }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 13px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s ease;
+    }
+
+    .nav-btn:hover { background: rgba(255,255,255,0.05); color: #fff; transform: translateX(3px); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.18), rgba(2, 132, 199, 0.12));
+      border-color: rgba(0, 229, 255, 0.45);
+      color: #fff;
+      box-shadow: 0 8px 25px rgba(0, 229, 255, 0.14);
+    }
+
+    .badge {
+      margin-left: auto;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: rgba(0, 229, 255, 0.2);
+      color: var(--cyan);
+    }
+    .badge.red { background: rgba(255, 51, 85, 0.24); color: #ff8fa3; }
+
+    /* Top HUD */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: rgba(4, 9, 20, 0.84);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hud-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .workspace {
+      padding: 24px 26px 90px;
+      max-width: 1220px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .view { display: none; animation: fadeIn 0.25s ease; }
+    .view.active { display: block; }
+
+    /* 3D Glass Cards */
+    .tilt-wrap { perspective: 1100px; }
+    .card-3d {
+      position: relative;
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      transform-style: preserve-3d;
+      transition: transform 0.15s ease-out, border-color 0.25s ease;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .card-3d:hover { border-color: rgba(0, 229, 255, 0.4); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .map-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 20px; }
+
+    /* Inputs & Buttons */
+    .form-group { margin-bottom: 13px; }
+    .form-group label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .input {
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: 11px;
+      background: rgba(4, 9, 20, 0.78);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: #fff;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 16px;
+      border-radius: 11px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.2s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary { background: linear-gradient(135deg, #00e5ff, #0284c7); color: #03101d; box-shadow: 0 0 22px rgba(0,229,255,0.35); }
+    .btn-ghost { background: rgba(255,255,255,0.07); color: #fff; border: 1px solid rgba(255,255,255,0.15); }
+    .btn-amber { background: linear-gradient(135deg, #ffaa00, #d97706); color: #090d16; }
+    .btn-danger { background: linear-gradient(135deg, #ff3355, #be123c); color: #fff; box-shadow: 0 0 20px var(--red-glow); }
+    .btn-sm { padding: 7px 12px; font-size: 0.79rem; }
+
+    /* Share Code Box */
+    .code-box {
+      padding: 18px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(0,229,255,0.13), rgba(255,170,0,0.09));
+      border: 1px solid rgba(0,229,255,0.38);
+      text-align: center;
+      margin: 14px 0;
+    }
+    .big-code {
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--cyan);
+      text-shadow: 0 0 22px var(--cyan-glow);
+      margin: 6px 0 12px;
+    }
+
+    /* Interactive 3D Tactical Map Canvas */
+    .map-box {
+      position: relative;
+      height: 430px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(0,229,255,0.3);
+      background: radial-gradient(circle at center, #09172e 0%, #040914 100%);
+    }
+    #waynav-map {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #waynav-map:active { cursor: grabbing; }
+
+    .map-controls {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 4;
+    }
+
+    .list-stack { display: flex; flex-direction: column; gap: 9px; max-height: 310px; overflow-y: auto; }
+    .rider-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .rider-row.red { border-color: rgba(255,51,85,0.55); background: rgba(255,51,85,0.1); }
+    .rider-row.amber { border-color: rgba(255,170,0,0.45); background: rgba(255,170,0,0.08); }
+
+    .alert-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      border-left: 3px solid var(--cyan);
+      background: rgba(0,229,255,0.08);
+    }
+    .alert-item.warn { border-left-color: var(--amber); background: rgba(255,170,0,0.1); }
+    .alert-item.danger { border-left-color: var(--red); background: rgba(255,51,85,0.13); }
+
+    /* Destination Banner */
+    .dest-banner {
+      display: none;
+      padding: 18px 22px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(0,229,255,0.18), rgba(255,170,0,0.14));
+      border: 1px solid rgba(0,229,255,0.45);
+      margin-bottom: 18px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .dest-banner.show { display: flex; }
+
+    /* SOS Modal */
+    .sos-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 7, 15, 0.92);
+      backdrop-filter: blur(16px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .sos-overlay.open { display: flex; }
+    .sos-modal {
+      max-width: 400px;
+      width: 100%;
+      padding: 32px 24px;
+      border-radius: 24px;
+      background: linear-gradient(160deg, #250a14, #091224);
+      border: 1px solid rgba(255,51,85,0.6);
+      box-shadow: 0 0 70px rgba(255,51,85,0.35);
+      text-align: center;
+    }
+    .sos-ring {
+      position: relative;
+      width: 180px;
+      height: 180px;
+      margin: 18px auto;
+      display: grid;
+      place-items: center;
+    }
+    .sos-count { font-size: 3.5rem; font-weight: 800; }
+
+    /* Toasts */
+    .toast-box {
+      position: fixed;
+      bottom: 72px;
+      right: 18px;
+      z-index: 95;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 330px;
+    }
+    .toast {
+      padding: 12px 15px;
+      border-radius: 12px;
+      background: rgba(8, 17, 34, 0.96);
+      border: 1px solid var(--cyan);
+      box-shadow: 0 12px 35px rgba(0,0,0,0.65);
+      font-size: 0.86rem;
+    }
+    .toast.danger { border-color: var(--red); }
+    .toast.amber { border-color: var(--amber); }
+
+    /* Mobile Bottom Nav */
+    .mobile-nav {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: rgba(6, 13, 26, 0.96);
+      border-top: 1px solid var(--border);
+      padding: 8px 4px;
+      justify-content: space-around;
+    }
+    .mobile-nav button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+    .mobile-nav button.active { color: var(--cyan); }
+
+    @keyframes pulse { 0%,100%{transform:scale(1);opacity:1;} 50%{transform:scale(1.25);opacity:0.6;} }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(6px);} to{opacity:1;transform:translateY(0);} }
+
+    @media (max-width: 980px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .mobile-nav { display: flex; }
+      .grid-2, .map-layout { grid-template-columns: 1fr; }
+      .workspace { padding: 16px 14px 92px; }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="bg-3d"></canvas>
+
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <div>
+            <div style="font-size:1.35rem; font-weight:800;">WAY<span class="text-cyan">NAV</span></div>
+            <div style="font-size:0.72rem; color:var(--muted);">Every rider. One map. Everyone home.</div>
+          </div>
+        </div>
+
+        <nav class="nav-menu">
+          <button class="nav-btn active" data-view="team" onclick="switchView('team')">
+            <span>👥</span> Team &amp; Share Code <span class="badge" id="side-riders">0</span>
+          </button>
+          <button class="nav-btn" data-view="map" onclick="switchView('map')">
+            <span>🗺️</span> Live Map &amp; Alerts <span class="badge red" id="side-alerts">0</span>
+          </button>
+          <button class="nav-btn" data-view="sos" onclick="switchView('sos')">
+            <span>🚨</span> SOS &amp; Crash Alert
+          </button>
+          <button class="nav-btn" data-view="score" onclick="switchView('score')">
+            <span>⚡</span> Safe-Ride Score <span class="badge" id="side-score">98</span>
+          </button>
+          <button class="nav-btn" data-view="homebound" onclick="switchView('homebound')">
+            <span>🏠</span> HomeBound &amp; Contact
+          </button>
+          <button class="nav-btn" data-view="about" onclick="switchView('about')">
+            <span>ℹ️</span> About &amp; Creators
+          </button>
+        </nav>
+      </div>
+
+      <div style="font-size:0.76rem; color:var(--muted); border-top:1px solid var(--border); padding-top:14px;">
+        <strong style="color:#cbd5e1;">Creators:</strong><br />
+        Harsha R • Harshith S N<br />
+        Jagadish • Gurukiran
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div>
+      <header class="topbar">
+        <div class="hud-row">
+          <div class="hud-pill" onclick="copyCode()" title="Click to copy code">
+            🔗 Code: <strong class="mono text-cyan" id="hud-code">NONE</strong>
+          </div>
+          <div class="hud-pill">
+            📡 <span id="hud-sync" class="text-amber">Ready</span>
+          </div>
+          <div class="hud-pill">
+            🏎️ <strong class="mono" id="hud-speed">42 km/h</strong>
+            <span style="color:var(--muted); font-size:0.74rem;">(Limit <span id="hud-limit">60</span>)</span>
+          </div>
+        </div>
+
+        <div class="hud-row">
+          <button class="btn btn-ghost btn-sm" id="gps-btn" onclick="toggleGPS()">📍 Live GPS</button>
+          <button class="btn btn-danger btn-sm" onclick="triggerSOSModal()">🚨 SOS</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div class="dest-banner" id="dest-banner">
+          <div>
+            <h3 class="text-cyan">🏁 You have reached your destination.</h3>
+            <p style="font-size:0.86rem; color:#cbd5e1;">Everyone on the team can see you made it home safely.</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('dest-banner').classList.remove('show')">Dismiss</button>
+        </div>
+
+        <!-- VIEW: TEAM & SHARE CODE -->
+        <section class="view active" id="view-team">
+          <div style="margin-bottom:18px;">
+            <h1 style="font-size:1.9rem;">Create a Team &amp; <span class="text-cyan">Share Code</span></h1>
+            <p style="color:var(--muted); font-size:0.93rem;">Start a ride, generate a code to share with friends, or join an existing team.</p>
+          </div>
+
+          <div class="grid-2">
+            <div class="tilt-wrap">
+              <div class="card-3d">
+                <h2 style="font-size:1.25rem; margin-bottom:12px;">🚀 Create New Team</h2>
+                <div class="form-group">
+                  <label>Your Rider Name</label>
+                  <input class="input" id="c-name" value="Harsha R" />
+                </div>
+                <div class="grid-2" style="gap:10px;">
+                  <div class="form-group">
+                    <label>Team / Ride Name</label>
+                    <input class="input" id="c-team" value="Coastal Loop" />
+                  </div>
+                  <div class="form-group">
+                    <label>Speed Limit (km/h)</label>
+                    <input class="input" type="number" id="c-limit" value="60" min="20" max="140" />
+                  </div>
+                </div>
+                <div class="grid-2" style="gap:10px;">
+                  <div class="form-group">
+                    <label>HomeBound Be-Back-By Time</label>
+                    <input class="input" type="time" id="c-time" value="21:30" />
+                  </div>
+                  <div class="form-group">
+                    <label>Trusted Contact (Best Friend)</label>
+                    <input class="input" id="c-contact" value="Gurukiran (+91 9876543210)" />
+                  </div>
+                </div>
+                <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--muted); margin-bottom:14px; cursor:pointer;">
+                  <input type="checkbox" id="c-demo" checked />
+                  Add demo pack riders (Alex, Taylor, Jordan, Morgan, Casey)
+                </label>
+                <button class="btn btn-primary" style="width:100%;" onclick="createTeam()">Create Team &amp; Generate Code</button>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:18px;">
+              <div class="tilt-wrap">
+                <div class="card-3d">
+                  <h2 style="font-size:1.25rem;">🔗 Share Team Code</h2>
+                  <div class="code-box">
+                    <div style="font-size:0.75rem; color:var(--muted); letter-spacing:0.1em;">TEAM INVITE CODE</div>
+                    <div class="big-code mono" id="share-code">WN-0000</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center;">
+                      <button class="btn btn-primary btn-sm" onclick="copyCode()">📋 Copy Code</button>
+                      <button class="btn btn-ghost btn-sm" onclick="copyInviteLink()">🔗 Copy Invite Link</button>
+                      <button class="btn btn-amber btn-sm" onclick="shareWhatsApp()">💬 WhatsApp</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tilt-wrap">
+                <div class="card-3d">
+                  <h2 style="font-size:1.25rem; margin-bottom:10px;">🤝 Join With Team Code</h2>
+                  <div class="grid-2" style="gap:10px;">
+                    <div class="form-group">
+                      <label>Your Name</label>
+                      <input class="input" id="j-name" placeholder="e.g. Harshith S N" />
+                    </div>
+                    <div class="form-group">
+                      <label>Team Code</label>
+                      <input class="input mono" id="j-code" placeholder="WN-4829" style="text-transform:uppercase;" />
+                    </div>
+                  </div>
+                  <button class="btn btn-ghost" style="width:100%;" onclick="joinTeam()">Join Team &amp; Open Map</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: LIVE MAP & ALERTS -->
+        <section class="view" id="view-map">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+            <div>
+              <h1 style="font-size:1.8rem;">One <span class="text-cyan">Live Map</span></h1>
+              <p style="color:var(--muted); font-size:0.88rem;">Drag to pan, click any rider pin, or test Falling Behind &amp; 5-Min Stop alerts.</p>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button class="btn btn-ghost btn-sm" onclick="testFallingBehind()">❗ Falling Behind</button>
+              <button class="btn btn-amber btn-sm" onclick="testStopped5Min()">⏱️ Stopped 5 Min</button>
+              <button class="btn btn-primary btn-sm" onclick="reachDestination()">🏁 Reach Destination</button>
+            </div>
+          </div>
+
+          <div class="map-layout">
+            <div class="card-3d" style="padding:14px;">
+              <div class="map-box">
+                <canvas id="waynav-map"></canvas>
+                <div class="map-controls">
+                  <button class="btn btn-ghost btn-sm" onclick="zoomMap(1.25)">+</button>
+                  <button class="btn btn-ghost btn-sm" onclick="zoomMap(0.8)">−</button>
+                  <button class="btn btn-ghost btn-sm" onclick="centerMap()">⌖</button>
+                </div>
+              </div>
+
+              <div style="margin-top:12px; padding:12px; border-radius:12px; background:rgba(4,9,20,0.72); border:1px solid var(--border);">
+                <div style="display:flex; justify-content:space-between; font-size:0.84rem; margin-bottom:6px;">
+                  <span>Your Speed: <strong class="mono text-cyan" id="map-speed-txt">42 km/h</strong></span>
+                  <span>Limit: <strong id="map-limit-txt">60 km/h</strong></span>
+                </div>
+                <input type="range" min="0" max="115" value="42" id="map-speed-slider" style="width:100%; accent-color:var(--cyan);" oninput="setMySpeed(this.value)" />
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div class="card-3d">
+                <h3 style="margin-bottom:10px;">Pack Roster (<span id="roster-title">No Team</span>)</h3>
+                <div class="list-stack" id="rider-list"></div>
+              </div>
+              <div class="card-3d">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                  <h3>Smart Team Alerts</h3>
+                  <button class="btn btn-ghost btn-sm" onclick="clearAlerts()">Clear</button>
+                </div>
+                <div class="list-stack" id="alert-feed" style="max-height:180px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: SOS & CRASH ALERT -->
+        <section class="view" id="view-sos">
+          <h1 style="font-size:1.85rem; margin-bottom:8px;">SOS &amp; <span class="text-red">Crash Alert</span></h1>
+          <p style="color:var(--muted); margin-bottom:18px;">Hard impact detected. Tap “I'm OK” within 10 seconds. If there is no response, alert the team.</p>
+
+          <div class="grid-2">
+            <div class="card-3d">
+              <h3 style="margin-bottom:10px;">💥 Crash Guard Sensor</h3>
+              <p style="font-size:0.88rem; color:var(--muted); margin-bottom:16px;">Test the 10-second radial SOS countdown or arm your phone's motion sensor.</p>
+              <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <button class="btn btn-danger" onclick="triggerSOSModal()">Simulate Hard Impact</button>
+                <button class="btn btn-ghost" onclick="armMotion()">📱 Arm Phone Sensor</button>
+              </div>
+              <div id="motion-msg" style="margin-top:12px; font-size:0.83rem; color:var(--muted);">Sensor standby.</div>
+            </div>
+
+            <div class="card-3d">
+              <h3 style="margin-bottom:10px;">📡 SOS Dispatch Log</h3>
+              <div class="mono" style="padding:14px; border-radius:12px; background:rgba(4,9,20,0.8); border:1px solid rgba(255,51,85,0.35); font-size:0.84rem;">
+                <div>STATUS: <span class="text-red" id="sos-status-txt">STANDBY</span></div>
+                <div>RIDER: <span id="sos-rider-txt">Harsha R</span></div>
+                <div>GPS: <span id="sos-gps-txt">12.9716, 77.5946</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: SAFE-RIDE SCORE -->
+        <section class="view" id="view-score">
+          <h1 style="font-size:1.85rem; margin-bottom:8px;">Safe-Ride <span class="text-cyan">Score</span></h1>
+          <p style="color:var(--muted); margin-bottom:18px;">Points drop <strong>only above the speed limit</strong>. Never for riding fast.</p>
+
+          <div class="grid-2">
+            <div class="card-3d" style="text-align:center;">
+              <svg viewBox="0 0 240 140" width="250" height="145" style="margin:0 auto; display:block;">
+                <path d="M 25 125 A 95 95 0 0 1 215 125" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="18" stroke-linecap="round" />
+                <path id="gauge-arc" d="M 25 125 A 95 95 0 0 1 215 125" fill="none" stroke="#00e5ff" stroke-width="18" stroke-linecap="round" stroke-dasharray="298" stroke-dashoffset="6" style="transition:all 0.25s ease;" />
+                <text x="120" y="102" text-anchor="middle" fill="#fff" font-size="38" font-weight="800" id="gauge-num">98</text>
+                <text x="120" y="124" text-anchor="middle" fill="#94a3b8" font-size="11">SAFE-RIDE SCORE</text>
+              </svg>
+              <input type="range" min="0" max="115" value="42" id="score-slider" style="width:100%; accent-color:var(--cyan); margin:12px 0;" oninput="setMySpeed(this.value)" />
+              <div id="score-note" class="text-cyan" style="font-weight:600; font-size:0.9rem;">Riding within limit — 0 penalty!</div>
+            </div>
+
+            <div class="card-3d">
+              <h3 style="margin-bottom:12px;">⚙️ Speed Limit Settings</h3>
+              <div class="form-group">
+                <label>Zone Speed Limit (km/h)</label>
+                <input type="number" class="input" id="limit-input" value="60" min="20" max="140" onchange="updateLimit(this.value)" />
+              </div>
+              <button class="btn btn-ghost btn-sm" onclick="resetScore()">Reset Score to 100</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: HOMEBOUND & TRUSTED CONTACT -->
+        <section class="view" id="view-homebound">
+          <h1 style="font-size:1.85rem; margin-bottom:8px;">HomeBound &amp; <span class="text-amber">Trusted Contact</span></h1>
+          <p style="color:var(--muted); margin-bottom:18px;">Set a be-back-by time, get 60 / 30 / 10 min reminders, and keep a late alert ready.</p>
+
+          <div class="grid-2">
+            <div class="card-3d">
+              <h3 style="margin-bottom:10px;">🏠 HomeBound Mode</h3>
+              <div class="form-group">
+                <label>1. Be-Back-By Time</label>
+                <input type="time" class="input" id="hb-time" value="21:30" />
+              </div>
+              <div style="padding:12px; border-radius:12px; background:rgba(4,9,20,0.75); margin:10px 0;">
+                <div style="font-size:0.75rem; color:var(--muted);">COUNTDOWN</div>
+                <div class="mono text-cyan" style="font-size:1.6rem; font-weight:800;" id="hb-timer">--:--:--</div>
+                <div style="font-size:0.83rem;">Status: <strong id="hb-status" class="text-cyan">En Route</strong></div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <button class="btn btn-ghost btn-sm" onclick="toast('⏰ 60 min reminder!','amber')">60m Reminder</button>
+                <button class="btn btn-ghost btn-sm" onclick="toast('⏰ 30 min reminder!','amber')">30m Reminder</button>
+                <button class="btn btn-amber btn-sm" onclick="toast('⏰ 10 min reminder!','amber')">10m Reminder</button>
+              </div>
+              <button class="btn btn-primary" style="width:100%;" onclick="reachDestination()">✅ Rider Made It Home</button>
+            </div>
+
+            <div class="card-3d">
+              <h3 style="margin-bottom:10px;">💛 Trusted Contact</h3>
+              <div class="form-group">
+                <label>Best Friend / Trusted Contact</label>
+                <input class="input" id="tc-input" value="Gurukiran (+91 9876543210)" oninput="updateTC()" />
+              </div>
+              <div id="tc-box" style="padding:12px; border-radius:12px; background:rgba(255,170,0,0.09); border:1px solid rgba(255,170,0,0.35); font-size:0.84rem; margin-bottom:12px;">
+                Late alert prepared with your last GPS location.
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn btn-amber" style="flex:1;" onclick="sendBestFriend()">Tap to Send to Best Friend</button>
+                <button class="btn btn-primary" style="flex:1;" onclick="imBackSafe()">"I'm back safe" (Cancel)</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: ABOUT -->
+        <section class="view" id="view-about">
+          <div class="card-3d">
+            <h1 style="margin-bottom:8px;">WAY<span class="text-cyan">NAV</span></h1>
+            <p style="color:var(--muted); margin-bottom:14px;">Every rider. One map. Everyone home.</p>
+            <p><strong>Problem:</strong> Riders get separated. A fall or breakdown can go unnoticed.</p>
+            <p style="margin-top:8px;"><strong>Solution:</strong> One live map keeps the team together so everyone can see who needs help.</p>
+            <p style="margin-top:14px; color:var(--cyan);"><strong>Created by:</strong> Harsha R, Harshith S N, Jagadish, and Gurukiran</p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MOBILE NAV -->
+  <nav class="mobile-nav">
+    <button class="active" data-view="team" onclick="switchView('team')"><span>👥</span>Team</button>
+    <button data-view="map" onclick="switchView('map')"><span>🗺️</span>Map</button>
+    <button data-view="sos" onclick="switchView('sos')"><span>🚨</span>SOS</button>
+    <button data-view="score" onclick="switchView('score')"><span>⚡</span>Score</button>
+    <button data-view="homebound" onclick="switchView('homebound')"><span>🏠</span>Home</button>
+  </nav>
+
+  <!-- SOS 10s MODAL -->
+  <div class="sos-overlay" id="sos-overlay">
+    <div class="sos-modal">
+      <div class="text-red" style="font-size:0.8rem; font-weight:700; letter-spacing:0.12em;">HARD IMPACT DETECTED</div>
+      <h2 style="margin-top:6px;">Tap “I'm OK” within 10s</h2>
+      <div class="sos-ring">
+        <svg width="180" height="180" viewBox="0 0 180 180" style="position:absolute; inset:0; transform:rotate(-90deg);">
+          <circle cx="90" cy="90" r="78" stroke="rgba(255,255,255,0.1)" stroke-width="11" fill="none" />
+          <circle id="sos-arc" cx="90" cy="90" r="78" stroke="#ff3355" stroke-width="11" fill="none" stroke-dasharray="490" stroke-dashoffset="0" style="transition:stroke-dashoffset 0.9s linear;" />
+        </svg>
+        <div class="sos-count" id="sos-count">10</div>
+      </div>
+      <button class="btn btn-primary" style="width:100%; padding:14px; font-size:1.1rem;" onclick="cancelSOS()">I'm OK</button>
+    </div>
+  </div>
+
+  <div class="toast-box" id="toast-box"></div>
+
+  <script>
+    const state = {
+      teamCode: '',
+      teamName: 'No Team',
+      myId: 'me-' + Math.random().toString(36).slice(2, 6),
+      myName: 'Harsha R',
+      speedLimit: 60,
+      mySpeed: 42,
+      score: 98,
+      lat: 12.9716,
+      lng: 77.5946,
+      destLat: 12.9920,
+      destLng: 77.6240,
+      riders: [],
+      alerts: [],
+      bc: null,
+      peer: null,
+      conns: [],
+      gpsId: null,
+      mapZoom: 1,
+      panX: 0,
+      panY: 0
+    };
+
+    /* 1. INSTANT ZERO-DEPENDENCY 3D GRID BACKGROUND */
+    (function start3DBg() {
+      const c = document.getElementById('bg-3d');
+      const ctx = c.getContext('2d');
+      let w, h, t = 0;
+      const resize = () => { w = c.width = innerWidth; h = c.height = innerHeight; };
+      resize();
+      addEventListener('resize', resize);
+
+      function draw() {
+        t += 0.01;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.08)';
+        ctx.lineWidth = 1;
+        const horizon = h * 0.42;
+        for (let i = -12; i <= 12; i++) {
+          ctx.beginPath();
+          ctx.moveTo(w / 2 + i * 36, horizon);
+          ctx.lineTo(w / 2 + i * 240, h);
+          ctx.stroke();
+        }
+        for (let j = 1; j <= 12; j++) {
+          const p = ((j + (t * 2 % 1)) / 12);
+          const y = horizon + Math.pow(p, 2) * (h - horizon);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+
+    /* 2. 3D MOUSE TILT CARDS */
+    document.querySelectorAll('.card-3d').forEach(card => {
+      card.addEventListener('mousemove', e => {
+        const r = card.getBoundingClientRect();
+        const rx = ((e.clientY - r.top - r.height / 2) / (r.height / 2)) * -4;
+        const ry = ((e.clientX - r.left - r.width / 2) / (r.width / 2)) * 4;
+        card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+      });
+      card.addEventListener('mouseleave', () => card.style.transform = 'none');
+    });
+
+    /* 3. NAVIGATION & TOASTS */
+    function switchView(name) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      document.querySelectorAll('.nav-btn, .mobile-nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+      if (name === 'map') drawMap();
+    }
+
+    function toast(msg, type = 'cyan') {
+      const box = document.getElementById('toast-box');
+      const d = document.createElement('div');
+      d.className = 'toast ' + (type === 'danger' ? 'danger' : type === 'amber' ? 'amber' : '');
+      d.innerHTML = msg;
+      box.appendChild(d);
+      setTimeout(() => d.remove(), 4000);
+    }
+
+    /* 4. CREATE TEAM & SHARE CODE */
+    function createTeam() {
+      state.myName = document.getElementById('c-name').value.trim() || 'Rider 1';
+      state.teamName = document.getElementById('c-team').value.trim() || 'WAYNAV Pack';
+      state.speedLimit = Math.max(20, Number(document.getElementById('c-limit').value) || 60);
+      document.getElementById('hb-time').value = document.getElementById('c-time').value || '21:30';
+      document.getElementById('tc-input').value = document.getElementById('c-contact').value;
+      document.getElementById('limit-input').value = state.speedLimit;
+      state.teamCode = 'WN-' + Math.floor(1000 + Math.random() * 9000);
+
+      state.riders = [{ id: state.myId, name: state.myName + ' (You)', lat: state.lat, lng: state.lng, speed: state.mySpeed, status: 'ok' }];
+
+      if (document.getElementById('c-demo').checked) {
+        state.riders.push(
+          { id: 'casey', name: 'Casey', lat: state.lat + 0.015, lng: state.lng + 0.022, speed: 46, status: 'lead' },
+          { id: 'jordan', name: 'Jordan', lat: state.lat + 0.008, lng: state.lng + 0.011, speed: 43, status: 'ok' },
+          { id: 'taylor', name: 'Taylor', lat: state.lat + 0.004, lng: state.lng + 0.005, speed: 41, status: 'ok' },
+          { id: 'alex', name: 'Alex', lat: state.lat - 0.004, lng: state.lng - 0.006, speed: 39, status: 'ok' },
+          { id: 'morgan', name: 'Morgan', lat: state.lat + 0.010, lng: state.lng + 0.018, speed: 0, status: 'sos' }
+        );
+      }
+
+      addAlert(`Team <strong>${state.teamName}</strong> created! Code: <strong>${state.teamCode}</strong>`, 'info');
+      if (document.getElementById('c-demo').checked) addAlert('<strong>Morgan</strong> needs help — stopped off-route!', 'danger');
+      connectSync(true);
+      syncUI();
+      toast(`Team created! Share code <strong>${state.teamCode}</strong>`);
+      switchView('map');
+    }
+
+    function joinTeam() {
+      const name = document.getElementById('j-name').value.trim();
+      const code = document.getElementById('j-code').value.trim().toUpperCase();
+      if (!name || !code) return toast('Enter your Name and Team Code.', 'amber');
+      state.myName = name;
+      state.teamCode = code;
+      state.teamName = 'Pack ' + code;
+      state.riders = [{ id: state.myId, name: name + ' (You)', lat: state.lat + 0.002, lng: state.lng + 0.002, speed: state.mySpeed, status: 'ok' }];
+      addAlert(`Joined team <strong>${code}</strong>!`, 'info');
+      connectSync(false);
+      syncUI();
+      toast(`Joined <strong>${code}</strong>!`);
+      switchView('map');
+    }
+
+    function connectSync(isHost) {
+      try {
+        if (state.bc) state.bc.close();
+        state.bc = new BroadcastChannel('waynav-' + state.teamCode);
+        state.bc.onmessage = e => onRemoteData(e.data);
+      } catch (e) {}
+
+      // Non-blocking background P2P sync load
+      if (!window.Peer) {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+        s.onload = () => initPeer(isHost);
+        document.body.appendChild(s);
+      } else {
+        initPeer(isHost);
+      }
+    }
+
+    function initPeer(isHost) {
+      try {
+        const id = isHost ? 'waynav-' + state.teamCode.replace(/[^A-Z0-9]/g, '') : undefined;
+        state.peer = new Peer(id);
+        state.peer.on('open', () => {
+          document.getElementById('hud-sync').textContent = isHost ? 'Live Host' : 'Connected';
+          document.getElementById('hud-sync').className = 'text-cyan';
+          if (!isHost) {
+            const c = state.peer.connect('waynav-' + state.teamCode.replace(/[^A-Z0-9]/g, ''));
+            c.on('open', () => { state.conns.push(c); broadcastState(); });
+            c.on('data', onRemoteData);
+          }
+        });
+        state.peer.on('connection', c => {
+          state.conns.push(c);
+          c.on('data', onRemoteData);
+          c.on('open', broadcastState);
+        });
+      } catch (e) {}
+    }
+
+    function broadcastState() {
+      const me = state.riders.find(r => r.id === state.myId);
+      if (!me) return;
+      const msg = { rider: me };
+      try { state.bc?.postMessage(msg); } catch (e) {}
+      state.conns.forEach(c => { if (c.open) c.send(msg); });
+    }
+
+    function onRemoteData(data) {
+      if (!data?.rider || data.rider.id === state.myId) return;
+      const r = { ...data.rider, name: data.rider.name.replace(' (You)', '') };
+      const idx = state.riders.findIndex(x => x.id === r.id);
+      if (idx >= 0) state.riders[idx] = r;
+      else { state.riders.push(r); addAlert(`<strong>${r.name}</strong> joined the map!`, 'info'); }
+      renderRoster();
+      drawMap();
+    }
+
+    function copyCode() {
+      if (!state.teamCode) return toast('Create a team first.', 'amber');
+      navigator.clipboard?.writeText(state.teamCode);
+      toast(`Copied code: <strong>${state.teamCode}</strong>`);
+    }
+
+    function copyInviteLink() {
+      if (!state.teamCode) return toast('Create a team first.', 'amber');
+      const u = new URL(location.href);
+      u.searchParams.set('join', state.teamCode);
+      navigator.clipboard?.writeText(u.toString());
+      toast('Invite link copied!');
+    }
+
+    function shareWhatsApp() {
+      if (!state.teamCode) return toast('Create a team first.', 'amber');
+      const u = new URL(location.href);
+      u.searchParams.set('join', state.teamCode);
+      window.open('https://wa.me/?text=' + encodeURIComponent(`Join my WAYNAV team "${state.teamName}"!\nCode: ${state.teamCode}\nLink: ${u.toString()}`), '_blank');
+    }
+
+    /* 5. INTERACTIVE CANVAS MAP (ZERO EXTERNAL BLOCKING) */
+    const mapCanvas = document.getElementById('waynav-map');
+    const mctx = mapCanvas.getContext('2d');
+    let dragging = false, lx = 0, ly = 0;
+
+    mapCanvas.addEventListener('mousedown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+    addEventListener('mouseup', () => dragging = false);
+    addEventListener('mousemove', e => {
+      if (!dragging) return;
+      state.panX += e.clientX - lx;
+      state.panY += e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+      drawMap();
+    });
+
+    function zoomMap(f) { state.mapZoom = Math.max(0.5, Math.min(3.5, state.mapZoom * f)); drawMap(); }
+    function centerMap() { state.panX = 0; state.panY = 0; state.mapZoom = 1; drawMap(); }
+
+    function toXY(lat, lng, w, h) {
+      const scale = 8500 * state.mapZoom;
+      const x = w / 2 + (lng - state.lng - 0.008) * scale + state.panX;
+      const y = h / 2 - (lat - state.lat - 0.006) * scale + state.panY;
+      return [x, y];
+    }
+
+    function drawMap() {
+      const box = mapCanvas.parentElement;
+      if (!box.clientWidth) return;
+      mapCanvas.width = box.clientWidth;
+      mapCanvas.height = box.clientHeight;
+      const w = mapCanvas.width, h = mapCanvas.height;
+
+      mctx.clearRect(0, 0, w, h);
+
+      // Tactical Grid
+      mctx.strokeStyle = 'rgba(0, 229, 255, 0.07)';
+      mctx.lineWidth = 1;
+      for (let x = (state.panX % 40); x < w; x += 40) { mctx.beginPath(); mctx.moveTo(x, 0); mctx.lineTo(x, h); mctx.stroke(); }
+      for (let y = (state.panY % 40); y < h; y += 40) { mctx.beginPath(); mctx.moveTo(0, y); mctx.lineTo(w, y); mctx.stroke(); }
+
+      // Route Polyline
+      if (state.riders.length) {
+        mctx.beginPath();
+        mctx.strokeStyle = '#00e5ff';
+        mctx.lineWidth = 3;
+        mctx.setLineDash([8, 6]);
+        state.riders.forEach((r, i) => {
+          const [x, y] = toXY(r.lat, r.lng, w, h);
+          if (i === 0) mctx.moveTo(x, y); else mctx.lineTo(x, y);
+        });
+        const [dx, dy] = toXY(state.destLat, state.destLng, w, h);
+        mctx.lineTo(dx, dy);
+        mctx.stroke();
+        mctx.setLineDash([]);
+
+        // Destination Flag
+        mctx.fillStyle = '#ffaa00';
+        mctx.beginPath(); mctx.arc(dx, dy, 7, 0, Math.PI * 2); mctx.fill();
+        mctx.fillStyle = '#fff';
+        mctx.font = 'bold 12px system-ui';
+        mctx.fillText('🏁 Destination', dx + 12, dy + 4);
+      }
+
+      // Riders
+      state.riders.forEach(r => {
+        const [x, y] = toXY(r.lat, r.lng, w, h);
+        const col = r.status === 'sos' || r.status === 'behind' ? '#ff3355' : (r.status === 'lead' || r.status === 'stopped' ? '#ffaa00' : '#00e5ff');
+        mctx.shadowColor = col;
+        mctx.shadowBlur = 16;
+        mctx.fillStyle = col;
+        mctx.beginPath(); mctx.arc(x, y, 8, 0, Math.PI * 2); mctx.fill();
+        mctx.shadowBlur = 0;
+        mctx.strokeStyle = '#fff'; mctx.lineWidth = 2; mctx.stroke();
+
+        mctx.fillStyle = 'rgba(4,9,20,0.88)';
+        const label = `${r.name} (${r.speed} km/h)`;
+        const tw = mctx.measureText(label).width + 14;
+        mctx.fillRect(x - tw / 2, y + 12, tw, 20);
+        mctx.fillStyle = '#fff';
+        mctx.font = '600 11px system-ui';
+        mctx.fillText(label, x - tw / 2 + 7, y + 26);
+      });
+    }
+
+    function toggleGPS() {
+      if (!navigator.geolocation) return toast('GPS not supported.', 'amber');
+      if (state.gpsId) {
+        navigator.geolocation.clearWatch(state.gpsId);
+        state.gpsId = null;
+        document.getElementById('gps-btn').textContent = '📍 Live GPS';
+        return;
+      }
+      document.getElementById('gps-btn').textContent = '🟢 GPS Live';
+      state.gpsId = navigator.geolocation.watchPosition(p => {
+        state.lat = p.coords.latitude;
+        state.lng = p.coords.longitude;
+        const me = state.riders.find(r => r.id === state.myId);
+        if (me) { me.lat = state.lat; me.lng = state.lng; }
+        updateTC();
+        drawMap();
+        broadcastState();
+      }, () => toast('GPS permission denied — using demo coordinates.', 'amber'));
+    }
+
+    /* 6. SPEED, SCORE & SMART ALERTS */
+    function setMySpeed(v) {
+      const s = Number(v);
+      state.mySpeed = s;
+      document.getElementById('map-speed-slider').value = s;
+      document.getElementById('score-slider').value = s;
+      document.getElementById('hud-speed').textContent = s + ' km/h';
+      document.getElementById('map-speed-txt').textContent = s + ' km/h';
+      const me = state.riders.find(r => r.id === state.myId);
+      if (me) me.speed = s;
+
+      if (s > state.speedLimit) {
+        state.score = Math.max(25, 100 - Math.round((s - state.speedLimit) * 1.1));
+        document.getElementById('score-note').className = 'text-red';
+        document.getElementById('score-note').textContent = `Above ${state.speedLimit} km/h limit — Speed Warning!`;
+        document.getElementById('gauge-arc').style.stroke = '#ff3355';
+      } else {
+        document.getElementById('score-note').className = 'text-cyan';
+        document.getElementById('score-note').textContent = 'Riding within speed limit — 0 points dropped!';
+        document.getElementById('gauge-arc').style.stroke = '#00e5ff';
+      }
+
+      document.getElementById('gauge-num').textContent = state.score;
+      document.getElementById('side-score').textContent = state.score;
+      document.getElementById('gauge-arc').style.strokeDashoffset = 298 - (298 * (state.score / 100));
+      renderRoster();
+      drawMap();
+      broadcastState();
+    }
+
+    function updateLimit(v) { state.speedLimit = Math.max(20, Number(v) || 60); syncUI(); setMySpeed(state.mySpeed); }
+    function resetScore() { state.score = 100; setMySpeed(Math.min(state.mySpeed, state.speedLimit)); }
+
+    function testFallingBehind() {
+      const r = state.riders.find(x => x.id === 'alex') || state.riders[0];
+      if (!r) return toast('Create a team first.', 'amber');
+      r.lat -= 0.014; r.lng -= 0.014; r.speed = 16; r.status = 'behind';
+      addAlert(`<strong>Falling Behind:</strong> ${r.name} dropped behind the pack!`, 'warn');
+      renderRoster(); drawMap();
+    }
+
+    function testStopped5Min() {
+      const r = state.riders.find(x => x.id === 'jordan') || state.riders[0];
+      if (!r) return toast('Create a team first.', 'amber');
+      r.speed = 0; r.status = 'stopped';
+      addAlert(`<strong>Stopped for 5 Minutes:</strong> ${r.name} is stationary!`, 'warn');
+      renderRoster(); drawMap();
+    }
+
+    function addAlert(html, level) {
+      state.alerts.unshift({ html, level, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      renderAlerts();
+    }
+    function clearAlerts() { state.alerts = []; renderAlerts(); }
+
+    function renderAlerts() {
+      document.getElementById('side-alerts').textContent = state.alerts.length;
+      const el = document.getElementById('alert-feed');
+      el.innerHTML = state.alerts.length ? state.alerts.map(a =>
+        `<div class="alert-item ${a.level === 'danger' ? 'danger' : a.level === 'warn' ? 'warn' : ''}">[${a.time}] ${a.html}</div>`
+      ).join('') : '<div style="color:var(--muted);font-size:0.84rem;">No active alerts.</div>';
+    }
+
+    function renderRoster() {
+      document.getElementById('side-riders').textContent = state.riders.length;
+      document.getElementById('rider-list').innerHTML = state.riders.map(r => {
+        const cls = r.status === 'sos' ? 'red' : (r.status === 'stopped' || r.status === 'behind' ? 'amber' : '');
+        return `<div class="rider-row ${cls}">
+          <div><strong>${r.name}</strong><div style="font-size:0.76rem;color:var(--muted);">${r.speed} km/h • ${r.status.toUpperCase()}</div></div>
+        </div>`;
+      }).join('');
+    }
+
+    /* 7. SOS 10s COUNTDOWN */
+    let sosId = null, sosSec = 10;
+    function triggerSOSModal() {
+      clearInterval(sosId);
+      sosSec = 10;
+      document.getElementById('sos-overlay').classList.add('open');
+      document.getElementById('sos-count').textContent = 10;
+      document.getElementById('sos-arc').style.strokeDashoffset = 0;
+      sosId = setInterval(() => {
+        sosSec--;
+        document.getElementById('sos-count').textContent = sosSec;
+        document.getElementById('sos-arc').style.strokeDashoffset = 490 * ((10 - sosSec) / 10);
+        if (sosSec <= 0) {
+          clearInterval(sosId);
+          document.getElementById('sos-overlay').classList.remove('open');
+          document.getElementById('sos-status-txt').textContent = 'ALERT SENT';
+          addAlert(`<strong>SOS SENT:</strong> ${state.myName} did not respond in 10s!`, 'danger');
+          toast('🚨 SOS Alert sent to team!', 'danger');
+        }
+      }, 1000);
+    }
+    function cancelSOS() { clearInterval(sosId); document.getElementById('sos-overlay').classList.remove('open'); toast('Confirmed "I\'m OK" — SOS cancelled.'); }
+
+    function armMotion() {
+      if (typeof DeviceMotionEvent === 'undefined') return toast('Motion sensor not available on desktop.', 'amber');
+      document.getElementById('motion-msg').textContent = '🟢 Impact sensor armed.';
+      addEventListener('devicemotion', e => {
+        const a = e.accelerationIncludingGravity;
+        if (a && Math.hypot(a.x || 0, a.y || 0, a.z || 0) > 28) triggerSOSModal();
+      });
+    }
+
+    /* 8. HOMEBOUND & TRUSTED CONTACT */
+    setInterval(() => {
+      const [hh, mm] = (document.getElementById('hb-time').value || '21:30').split(':').map(Number);
+      const now = new Date(), tgt = new Date();
+      tgt.setHours(hh, mm, 0, 0);
+      if (tgt < now) tgt.setDate(tgt.getDate() + 1);
+      const d = Math.max(0, Math.floor((tgt - now) / 1000));
+      document.getElementById('hb-timer').textContent =
+        `${String(Math.floor(d / 3600)).padStart(2, '0')}:${String(Math.floor((d % 3600) / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`;
+    }, 1000);
+
+    function updateTC() {
+      const who = document.getElementById('tc-input').value;
+      document.getElementById('tc-box').innerHTML =
+        `<strong>Late alert prepared for ${who}:</strong><br>Last location: https://maps.google.com/?q=${state.lat.toFixed(5)},${state.lng.toFixed(5)}`;
+    }
+    function sendBestFriend() {
+      const msg = `WAYNAV Late Alert from ${state.myName}: Last GPS location https://maps.google.com/?q=${state.lat.toFixed(5)},${state.lng.toFixed(5)}`;
+      window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    }
+    function imBackSafe() {
+      document.getElementById('hb-status').textContent = 'Home Safe ✅';
+      document.getElementById('hb-status').className = 'text-green';
+      toast('✅ "I\'m back safe" — Late alert cancelled.');
+    }
+    function reachDestination() {
+      document.getElementById('dest-banner').classList.add('show');
+      imBackSafe();
+      addAlert(`🏁 <strong>${state.myName}</strong> reached destination!`, 'info');
+    }
+
+    function syncUI() {
+      document.getElementById('hud-code').textContent = state.teamCode || 'NONE';
+      document.getElementById('share-code').textContent = state.teamCode || 'WN-0000';
+      document.getElementById('roster-title').textContent = state.teamCode ? `${state.teamName}` : 'No Team';
+      document.getElementById('hud-limit').textContent = state.speedLimit;
+      document.getElementById('map-limit-txt').textContent = state.speedLimit + ' km/h';
+      document.getElementById('sos-rider-txt').textContent = state.myName;
+      document.getElementById('sos-gps-txt').textContent = `${state.lat.toFixed(4)}, ${state.lng.toFixed(4)}`;
+      renderRoster();
+      renderAlerts();
+      updateTC();
+    }
+
+    const jp = new URLSearchParams(location.search).get('join');
+    if (jp) document.getElementById('j-code').value = jp.toUpperCase();
+    syncUI();
+  </script>
+</body>
+</html>
